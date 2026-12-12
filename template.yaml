@@ -1,0 +1,75 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Expense bot - Telegram webhook on AWS Lambda
+
+Parameters:
+  BotToken:
+    Type: String
+    NoEcho: true
+  AllowedUserId:
+    Type: String
+  SheetId:
+    Type: String
+  WebhookSecret:
+    Type: String
+    NoEcho: true
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+  GeminiModel:
+    Type: String
+    Default: gemini-3.5-flash-lite
+  BaseYear:                       # year whose month tabs use the short name (e.g. "Dec")
+    Type: String
+    Default: "2026"
+  AppTz:
+    Type: String
+    Default: Asia/Kolkata
+  DailyTab:
+    Type: String
+    Default: Daily Expenses
+  DailyCols:
+    Type: String
+    Default: Date,Item,Category,Amount
+  MonthlyCols:
+    Type: String
+    Default: Date,Item,Category,Amount
+  MonthTabFormat:
+    Type: String
+    Default: "%b"
+  MonthTabFormatOtherYear:
+    Type: String
+    Default: "%b %Y"
+
+Resources:
+  ExpenseBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: lambda_function.lambda_handler
+      Runtime: python3.12
+      Architectures: [x86_64]
+      CodeUri: package.zip          # built by build.sh
+      Timeout: 30
+      MemorySize: 256
+      FunctionUrlConfig:
+        AuthType: NONE              # public URL; protected by the Telegram secret header + your user ID
+      Environment:
+        Variables:
+          BOT_TOKEN: !Ref BotToken
+          ALLOWED_USER_ID: !Ref AllowedUserId
+          SHEET_ID: !Ref SheetId
+          WEBHOOK_SECRET: !Ref WebhookSecret
+          GEMINI_API_KEY: !Ref GeminiApiKey
+          GEMINI_MODEL: !Ref GeminiModel
+          BASE_YEAR: !Ref BaseYear
+          APP_TZ: !Ref AppTz
+          DAILY_TAB: !Ref DailyTab
+          DAILY_COLS: !Ref DailyCols
+          MONTHLY_COLS: !Ref MonthlyCols
+          MONTH_TAB_FORMAT: !Ref MonthTabFormat
+          MONTH_TAB_FORMAT_OTHER_YEAR: !Ref MonthTabFormatOtherYear
+
+Outputs:
+  FunctionUrl:
+    Description: Public URL to register as the Telegram webhook
+    Value: !GetAtt ExpenseBotFunctionUrl.FunctionUrl

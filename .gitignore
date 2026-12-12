@@ -1,0 +1,15 @@
+# Secrets: never commit
+.env
+creds.json
+local/creds.json
+*.pem
+
+# Build output (contains your Google key)
+package.zip
+build/
+*.zip
+
+# Python
+__pycache__/
+*.pyc
+.venv/

@@ -1,0 +1,4 @@
+gspread
+ollama
+python-telegram-bot
+python-dotenv
