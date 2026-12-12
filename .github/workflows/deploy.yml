@@ -28,6 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      
+      - name: Check inputs are present
+        run: |
+          test -n "${{ secrets.AWS_ROLE_ARN }}" && echo "role secret: set" || echo "role secret: MISSING"
+          test -n "${{ vars.AWS_REGION }}" && echo "region var: set" || echo "region var: MISSING"
 
       - name: Configure AWS credentials (OIDC, no stored keys)
         uses: aws-actions/configure-aws-credentials@v4
