@@ -30,10 +30,10 @@ Parameters:
     Default: Daily Expenses
   DailyCols:
     Type: String
-    Default: Date,Item,Category,Amount
+    Default: Date,Item,Category,Amount,Payment Mode,Paid To,Notes
   MonthlyCols:
     Type: String
-    Default: Date,Item,Category,Amount
+    Default: Date,Item,Category,Amount,Payment Mode,Paid To,Notes
   MonthTabFormat:
     Type: String
     Default: "%b"
@@ -46,7 +46,8 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /aws/lambda/${AWS::StackName}
-      RetentionInDays: 7
+      RetentionInDays: 7            # old logs expire; the group is deleted on "destroy"
+
   ExpenseBotFunction:
     Type: AWS::Serverless::Function
     Properties:

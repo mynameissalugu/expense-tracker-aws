@@ -46,8 +46,14 @@ MONTHLY_COLS = _cols("MONTHLY_COLS", "Date,Item,Category,Amount")
 SYSTEM = """You log expenses from a short message.
 "kind": "daily" for everyday purchases (food, shopping, online orders,
 transport), or "monthly" for rent, bills, EMI, construction, investments.
-Extract: item (a short name, no numbers or date words in it), category, amount (number).
-Reply ONLY with JSON: {"kind": "...", "item": "...", "category": "...", "amount": 0}"""
+Extract:
+- item: what the money was for, in a few words, no numbers or date words (e.g. "books")
+- paid_to: the person or shop that was paid, or "" if none (e.g. "Vihaa")
+- payment_mode: how it was paid: PhonePe, GPay, Paytm, UPI, Card or Cash, or "" if not stated
+- category
+- amount (number)
+Reply ONLY with JSON: {"kind": "...", "item": "...", "paid_to": "...",
+"payment_mode": "...", "category": "...", "amount": 0}"""
 
 TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday",
@@ -118,6 +124,13 @@ def clean_item(item):
     return " ".join(item.split())
 
 
+def details(v):
+    """Extra line for the Telegram reply: payment mode and who was paid."""
+    bits = [v.get("Payment Mode"), f"to {v['Paid To']}" if v.get("Paid To") else ""]
+    bits = [b for b in bits if b]
+    return ("\n" + " · ".join(bits)) if bits else ""
+
+
 def parse(msg):
     r = requests.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
@@ -157,6 +170,9 @@ def save(msg):
         "Item": clean_item(d.get("item", "")),
         "Category": d.get("category", ""),
         "Amount": amount,
+        "Paid To": (d.get("paid_to") or "").strip(),
+        "Payment Mode": (d.get("payment_mode") or "").strip(),
+        "Notes": msg.strip(),            # your original message, so nothing is lost
     }
     row = [values.get(c, "") for c in cols]
     resp = ws.append_row(row, value_input_option="USER_ENTERED")
@@ -191,7 +207,8 @@ def handle_message(message):
     try:
         tab, v, n = save(text)
         tg("sendMessage", chat_id=chat_id,
-           text=f"✅ {tab}: {v['Date']} · {v['Item']} · {v['Category']} · {v['Amount']}",
+           text=(f"✅ {tab}: {v['Date']} · {v['Item']} · {v['Category']} · {v['Amount']}"
+                 + details(v)),
            reply_markup={"inline_keyboard": [[
                {"text": "↩️ Undo", "callback_data": f"undo|{tab}|{n}"}]]})
     except Exception as e:
