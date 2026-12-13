@@ -10,6 +10,7 @@ Runs serverless on AWS Lambda, deployed (and torn down) from GitHub Actions.
 ![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?logo=awslambda&logoColor=white)
 ![Google Sheets](https://img.shields.io/badge/Google-Sheets-34A853?logo=googlesheets&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/mynameissalugu/expense-tracker-aws/actions/workflows/ci.yml/badge.svg)](https://github.com/mynameissalugu/expense-tracker-aws/actions/workflows/ci.yml)
 
 </div>
 
@@ -75,9 +76,12 @@ expense-agent/
 ├── template.yaml               # AWS SAM/CloudFormation: function + public URL + settings
 ├── build.sh                    # builds package.zip for Lambda
 ├── requirements-lambda.txt     # Lambda dependencies
-├── .github/workflows/
-│   ├── deploy.yml              # manual "deploy" / "destroy" workflow
-│   └── ci.yml                  # lint + syntax check on every push
+├── .github/
+│   ├── dependabot.yml          # weekly updates for the GitHub Actions versions used
+│   └── workflows/
+│       ├── deploy.yml          # manual "deploy" / "destroy" workflow
+│       ├── ci.yml              # lint + syntax check on every push
+│       └── actions.lock        # optional: pinned action versions (see Security)
 ├── docs/
 │   └── aws-setup.md            # one-time AWS setup (OIDC role + permissions)
 ├── local/                      # optional: run on your own machine with Ollama
@@ -93,6 +97,18 @@ expense-agent/
 ---
 
 ## 🚀 Setup, part 1: Telegram, Google, Gemini
+
+### 0. Get the code
+
+**Fork** this repository (recommended, so your secrets and deployments stay in your own
+account), or clone it:
+
+```bash
+git clone https://github.com/mynameissalugu/expense-tracker-aws.git
+```
+
+If you fork, use *your* GitHub username and repo name wherever `docs/aws-setup.md`
+mentions them: the AWS trust policy only accepts the repo you list.
 
 ### 1. Telegram bot
 
@@ -112,7 +128,7 @@ Your sheet needs:
 - a tab for everyday purchases (default name `Daily Expenses`)
 - month tabs named like `Dec` for the base year and `Jan 2027` for other years
   (formats are configurable, see [Configuration](#%EF%B8%8F-configuration))
-- a header row in each tab; columns are written **by position** (default `Date, Item, Category, Amount`)
+- a header row in each tab; columns are written **by position** (default `Date, Item, Category, Amount, Payment Mode, Paid To, Notes`)
 
 ### 3. Gemini API key
 
@@ -204,11 +220,12 @@ webhook (Lambda) simultaneously. Run `deleteWebhook` before switching back to lo
 | `BaseYear` | Year whose month tabs use the short name | `2026` |
 | `MonthTabFormat` | `strftime` format for month tabs in `BaseYear` | `%b` → `Dec` |
 | `MonthTabFormatOtherYear` | Format for other years | `%b %Y` → `Jan 2027` |
-| `DailyCols` / `MonthlyCols` | Column order of each tab | `Date,Item,Category,Amount` |
+| `DailyCols` / `MonthlyCols` | Column order of each tab | `Date,Item,Category,Amount,Payment Mode,Paid To,Notes` |
 | `AppTz` | Timezone used to decide what "today" is | `Asia/Kolkata` |
 
 Columns are written **by position**, so the lists must match your header rows. Known
-names are `Date`, `Item`, `Category` and `Amount`; any other name is left blank. For
+names are `Date`, `Item`, `Category`, `Amount`, `Payment Mode`, `Paid To` and `Notes`
+(your original message); any other name is left blank. For
 example, a tab with `Date | Item | Amount | Notes` uses `Date,Item,Amount,Notes`.
 
 **Local mode:** the same settings live in `local/.env` (see `local/.env.example`).
@@ -224,6 +241,10 @@ example, a tab with `Date | Item | Amount | Notes` uses `Date,Item,Amount,Notes`
 | `lunch 300 2 days ago` | Daily Expenses | 2 days back |
 | `electricity bill 1800` | current month tab (e.g. `Dec`) | today |
 | `rent 15000 5/1/2027` | `Jan 2027` | 2027-01-05 |
+| `1000 phonepe to vihaa for books` | Daily Expenses | today |
+
+The last example fills the extra columns: Item `books`, Payment Mode `PhonePe`,
+Paid To `Vihaa`, and Notes holds your original message.
 
 The bot replies with what it saved, plus an **↩️ Undo** button:
 
@@ -247,6 +268,22 @@ The bot replies with what it saved, plus an **↩️ Undo** button:
   `expense-bot-stack-*`.
 - ⚠️ Free hosted LLM tiers may log prompts. Think before sending sensitive data.
 
+### Optional: lock workflow dependencies
+
+Workflows use third-party actions referenced by tag (for example `actions/checkout@v4`),
+and a tag can be moved. A workflow lockfile pins every action, including the ones those
+actions use, to an exact commit. [Dependabot](.github/dependabot.yml) is already
+configured to propose version updates weekly.
+
+```bash
+gh extension install github/gh-actions-lock
+gh actions-lock                  # run from the repo root, then review the diff
+git add . && git commit -m "Lock workflow dependencies" && git push
+```
+
+Re-run `gh actions-lock` whenever you add or change a `uses:` line in a workflow, otherwise
+the next run fails. The lockfile is `.github/workflows/actions.lock`; never edit it by hand.
+
 ---
 
 ## 💰 Cost and cleanup
@@ -254,13 +291,30 @@ The bot replies with what it saved, plus an **↩️ Undo** button:
 - An idle Lambda function costs essentially nothing, and a bot used a few times a day stays
   within the monthly free allowance (check current AWS pricing for your account).
 - Set an **AWS Budget alert** before you start.
-- Run **destroy** when you finish testing. It deletes the function, URL and role.
-- Destroy does **not** delete the S3 bucket or the CloudWatch log group; remove them by
-  hand if you want a clean slate.
+- Run **destroy** when you finish testing. It deletes the function, URL, role and the
+  CloudWatch log group (logs are also kept for only 7 days while deployed).
+- Destroy does **not** delete the S3 bucket holding the deployment packages; remove it
+  by hand if you want a clean slate.
 
 ---
 
 ## 🧰 Troubleshooting
+
+<details>
+<summary><b>"Credentials could not be loaded" in the deploy workflow</b></summary>
+
+The workflow didn't get your role. Check that `AWS_ROLE_ARN` is a repository **secret**
+(not a variable), that `AWS_REGION` is a repository **variable**, and that the step uses the
+input name `role-to-assume`.
+</details>
+
+<details>
+<summary><b>"Not authorized to perform sts:AssumeRoleWithWebIdentity"</b></summary>
+
+The IAM trust policy doesn't match the token GitHub sends. GitHub now includes numeric IDs
+in the subject, for example `repo:OWNER@OWNER_ID/REPO@REPO_ID:ref:refs/heads/main`.
+See step 3 and 4 in [docs/aws-setup.md](docs/aws-setup.md). Names are case-sensitive.
+</details>
 
 <details>
 <summary><b>Bot is silent, <code>getWebhookInfo</code> shows <code>403 Forbidden</code></b></summary>
