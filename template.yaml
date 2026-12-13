@@ -42,6 +42,11 @@ Parameters:
     Default: "%b %Y"
 
 Resources:
+  ExpenseBotLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}
+      RetentionInDays: 7
   ExpenseBotFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -51,6 +56,8 @@ Resources:
       CodeUri: package.zip          # built by build.sh
       Timeout: 30
       MemorySize: 256
+      LoggingConfig:
+        LogGroup: !Ref ExpenseBotLogGroup
       FunctionUrlConfig:
         AuthType: NONE              # public URL; protected by the Telegram secret header + your user ID
       Environment:
